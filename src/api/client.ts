@@ -2,37 +2,14 @@ import axios from "axios";
 
 // The axios instance — all API calls go through here
 const apiClient = axios.create({
-  // user-service is on 8081, posh-shop-backend may use a gateway.
-  // VITE_API_URL should be set in .env (default: user-service base)
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost",
+  baseURL: import.meta.env.VITE_API_URL || "",
   headers: {
     "Content-Type": "application/json",
   },
-  // Critical: allows HttpOnly cookies to be sent cross-origin
+  // Critical: allows HttpOnly cookies to be sent
   withCredentials: true,
 });
 
-// Configure dynamic port mapping 
-apiClient.interceptors.request.use((config) => {
-  if (config.url) {
-    const portMatch = config.url.match(/^:(\d+)(\/.*)?$/);
-    if (portMatch) {
-      const port = portMatch[1];
-      const path = portMatch[2] || '';
-      try {
-        const base = new URL(config.baseURL || window.location.origin);
-        base.port = port;
-        config.baseURL = base.toString().replace(/\/$/, "");
-        config.url = path;
-      } catch (e) {
-        // Fallback
-        config.baseURL = `http://localhost:${port}`;
-        config.url = path;
-      }
-    }
-  }
-  return config;
-});
 
 // ─── Response interceptor: handle 401 with token refresh ─────────────────────
 let isRefreshing = false;

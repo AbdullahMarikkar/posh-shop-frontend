@@ -17,7 +17,7 @@ export const ProductService = {
     limit?: number;
     offset?: number;
   }): Promise<Product[]> => {
-    const response = await apiClient.get(":8082/product/search", { params });
+    const response = await apiClient.get("/product/search", { params });
     // Backend returns image field; map to imageUrl for frontend consistency
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return response.data.map((p: any) => ({
@@ -27,7 +27,7 @@ export const ProductService = {
   },
 
   getProductById: async (id: string): Promise<Product> => {
-    const response = await apiClient.get(":8082/product/details", {
+    const response = await apiClient.get("/product/details", {
       params: { id },
     });
     const p = response.data;

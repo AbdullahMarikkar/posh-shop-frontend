@@ -7,7 +7,7 @@ export const UserService = {
    * user-service returns the user by email.
    */
   getUserByEmail: async (email: string): Promise<User> => {
-    const response = await apiClient.get(":8081/user", { params: { email } });
+    const response = await apiClient.get("/user", { params: { email } });
     return response.data;
   },
 
@@ -22,12 +22,12 @@ export const UserService = {
   },
 
   getShippingDetails: async (userId: string): Promise<ShippingDetail[]> => {
-    const response = await apiClient.get(":8081/user/shipping-details", { params: { user_id: userId } });
+    const response = await apiClient.get("/user/shipping-details", { params: { user_id: userId } });
     return response.data || [];
   },
 
   addShippingDetail: async (userId: string, detail: ShippingDetail): Promise<any> => {
-    const response = await apiClient.post(":8081/user/shipping-details", detail, { params: { user_id: userId } });
+    const response = await apiClient.post("/user/shipping-details", detail, { params: { user_id: userId } });
     return response.data;
   },
 };

@@ -29,7 +29,7 @@ export const AuthService = {
    * Backend sets HttpOnly cookies AND returns tokens in body.
    */
   login: async (credentials: LoginRequest): Promise<AuthTokens> => {
-    const response = await apiClient.post(":8081/user/login", credentials);
+    const response = await apiClient.post("/user/login", credentials);
     return response.data;
   },
 
@@ -38,7 +38,7 @@ export const AuthService = {
    * Creates a new user account.
    */
   signup: async (userData: SignupRequest): Promise<void> => {
-    await apiClient.post("/create", userData);
+    await apiClient.post("/user/create", userData);
   },
 
   /**
@@ -49,7 +49,7 @@ export const AuthService = {
     accessToken: string,
     refreshToken: string,
   ): Promise<AuthTokens> => {
-    const response = await apiClient.post(":8081/refresh", {
+    const response = await apiClient.post("/user/refresh", {
       access_token: accessToken,
       refresh_token: refreshToken,
     });
@@ -61,7 +61,7 @@ export const AuthService = {
    * Fetch user details by email.
    */
   getUserByEmail: async (email: string): Promise<User> => {
-    const response = await apiClient.get(":8081/user", { params: { email } });
+    const response = await apiClient.get("/user", { params: { email } });
     return response.data;
   },
 };
