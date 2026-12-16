@@ -1,59 +1,44 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { User } from '../types';
+import { useCartStore } from './useCartStore';
+
+// The session lives in HttpOnly cookies that page scripts cannot read, so this
+// store holds no tokens and nothing is saved to localStorage. On every page
+// load App asks the server who is logged in (GET /user/me).
+
+// Older versions saved tokens under this key. Remove any that are left.
+localStorage.removeItem('auth-storage');
 
 interface AuthState {
   user: User | null;
-  accessToken: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   isSessionChecked: boolean;
 
-  login: (user: User, accessToken: string, refreshToken: string) => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  login: (user: User) => void;
   logout: () => void;
   setLoading: (loading: boolean) => void;
   setSessionChecked: (checked: boolean) => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
+export const useAuthStore = create<AuthState>()((set) => ({
+  user: null,
+  isAuthenticated: false,
+  isLoading: false,
+  isSessionChecked: false,
+
+  login: (user) => set({ user, isAuthenticated: true, isSessionChecked: true }),
+
+  logout: () => {
+    // The cart belongs to the session; forget it with the user.
+    useCartStore.getState().reset();
+    set({
       user: null,
-      accessToken: null,
-      refreshToken: null,
       isAuthenticated: false,
-      isLoading: false,
-      isSessionChecked: false,
+      isSessionChecked: true,
+    });
+  },
 
-      login: (user, accessToken, refreshToken) =>
-        set({ user, accessToken, refreshToken, isAuthenticated: true, isSessionChecked: true }),
-
-      setTokens: (accessToken, refreshToken) =>
-        set({ accessToken, refreshToken, isAuthenticated: true }),
-
-      logout: () =>
-        set({
-          user: null,
-          accessToken: null,
-          refreshToken: null,
-          isAuthenticated: false,
-          isSessionChecked: true,
-        }),
-
-      setLoading: (loading) => set({ isLoading: loading }),
-      setSessionChecked: (checked) => set({ isSessionChecked: checked }),
-    }),
-    {
-      name: 'auth-storage',
-      // Only persist tokens across page refreshes; not loading state
-      partialize: (state) => ({
-        user: state.user,
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
-        isAuthenticated: state.isAuthenticated,
-      }),
-    }
-  )
-);
+  setLoading: (loading) => set({ isLoading: loading }),
+  setSessionChecked: (checked) => set({ isSessionChecked: checked }),
+}));

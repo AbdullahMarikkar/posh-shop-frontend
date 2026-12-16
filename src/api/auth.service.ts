@@ -1,5 +1,4 @@
 import apiClient from "./client";
-import type { User } from "../types";
 
 export interface LoginRequest {
   email: string;
@@ -17,18 +16,19 @@ export interface SignupRequest {
   address: string;
 }
 
-export interface AuthTokens {
-  access_token: string;
-  refresh_token: string;
-  authenticated: string;
+export interface LoginResponse {
+  message: string;
+  Authenticated: string;
 }
 
+// Tokens never reach this code: the server keeps them in HttpOnly cookies,
+// which the browser sends with every request.
 export const AuthService = {
   /**
    * POST /user/login
-   * Backend sets HttpOnly cookies AND returns tokens in body.
+   * The server sets the session cookies.
    */
-  login: async (credentials: LoginRequest): Promise<AuthTokens> => {
+  login: async (credentials: LoginRequest): Promise<LoginResponse> => {
     const response = await apiClient.post("/user/login", credentials);
     return response.data;
   },
@@ -42,26 +42,11 @@ export const AuthService = {
   },
 
   /**
-   * POST /user/refresh
-   * Sends current tokens in body; backend refreshes cookies and returns new tokens.
+   * POST /user/logout
+   * Ends the session and clears the cookies. Page scripts cannot clear
+   * HttpOnly cookies themselves.
    */
-  refreshSession: async (
-    accessToken: string,
-    refreshToken: string,
-  ): Promise<AuthTokens> => {
-    const response = await apiClient.post("/user/refresh", {
-      access_token: accessToken,
-      refresh_token: refreshToken,
-    });
-    return response.data;
-  },
-
-  /**
-   * GET /user?email=...
-   * Fetch user details by email.
-   */
-  getUserByEmail: async (email: string): Promise<User> => {
-    const response = await apiClient.get("/user", { params: { email } });
-    return response.data;
+  logout: async (): Promise<void> => {
+    await apiClient.post("/user/logout");
   },
 };

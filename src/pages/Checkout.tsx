@@ -10,15 +10,22 @@ import { useCartStore } from '../store/useCartStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { PaymentService } from '../api/payment.service';
 import { UserService } from '../api/user.service';
-import type { ShippingDetail, PaymentInstrument } from '../types';
+import { getErrorMessage } from '../api/client';
+import type { ShippingDetail, PaymentInstrument, CartItem } from '../types';
 
 const steps = ['Shipping Details', 'Payment Method', 'Final Review'];
 
 export const Checkout = () => {
   const navigate = useNavigate();
-  const { items, getCartTotal, clearCart } = useCartStore();
+  const { items: cartItems, getCartTotal, cartId, fetchCart } = useCartStore();
   const { user } = useAuthStore();
-  const total = getCartTotal();
+  // Once the order is placed the server closes that cart and starts a new,
+  // empty one. Keep what was ordered for the summary while payment finishes,
+  // and remember the checkout so a failed payment is retried, not reordered.
+  const [placedOrder, setPlacedOrder] = useState<{ checkoutId: string; items: CartItem[]; total: number } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const items = placedOrder?.items ?? cartItems;
+  const total = placedOrder?.total ?? getCartTotal();
 
   const [activeStep, setActiveStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -42,15 +49,12 @@ export const Checkout = () => {
   // Initialize Airwallex element on detail load
   useEffect(() => {
     if (awxDetails) {
-      // @ts-ignore
       if (window.Airwallex) {
-        // @ts-ignore
         window.Airwallex.init({
           env: import.meta.env.VITE_AIRWALLEX_ENV || 'demo',
           intent_id: awxDetails.intentId,
           client_secret: awxDetails.clientSecret,
         });
-        // @ts-ignore
         const card = window.Airwallex.createElement('card');
         card.mount('airwallex-card-element');
       }
@@ -71,7 +75,7 @@ export const Checkout = () => {
   useEffect(() => {
     if (user?.id) {
       setIsLoadingAddresses(true);
-      UserService.getShippingDetails(user.id)
+      UserService.getShippingDetails()
         .then((data) => {
           if (data && data.length > 0) {
             setSavedAddresses(data);
@@ -124,7 +128,7 @@ export const Checkout = () => {
         city: shipping.city,
         postal: shipping.postalCode
       };
-      await UserService.addShippingDetail(user.id, newAddr);
+      await UserService.addShippingDetail(newAddr);
       const updatedList = [...savedAddresses, newAddr];
       setSavedAddresses(updatedList);
       setSelectedAddressIndex(updatedList.length - 1);
@@ -145,7 +149,7 @@ export const Checkout = () => {
   useEffect(() => {
     if (user?.id) {
       setIsLoadingInstrument(true);
-      PaymentService.getPaymentInstrument(user.id)
+      PaymentService.getPaymentInstrument()
         .then((data) => {
           if (data && data.token) {
             setPaymentInstrument(data);
@@ -173,10 +177,10 @@ export const Checkout = () => {
     if (awxDetails) {
       setIsSubmitting(true);
       try {
-        // @ts-ignore
-        const res = await window.Airwallex.confirmPaymentIntent({
-          // @ts-ignore
-          element: window.Airwallex.getElement('card'),
+        const airwallex = window.Airwallex;
+        if (!airwallex) throw new Error('Airwallex did not load');
+        const res = await airwallex.confirmPaymentIntent({
+          element: airwallex.getElement('card'),
           id: awxDetails.intentId,
           client_secret: awxDetails.clientSecret,
         });
@@ -190,7 +194,7 @@ export const Checkout = () => {
         await PaymentService.confirmPayment(awxDetails.checkoutId, awxDetails.intentId);
         setIsSubmitting(false);
         setIsSuccess(true);
-        clearCart();
+        fetchCart();
       } catch (err) {
         console.error('Airwallex confirmation failed', err);
         setIsSubmitting(false);
@@ -200,14 +204,26 @@ export const Checkout = () => {
 
     // First time submitting final review
     setIsSubmitting(true);
+    setSubmitError(null);
+    let orderPlaced = !!placedOrder;
     try {
-      const checkoutId = `chk_${Date.now()}`;
-      const cartId = `cart_${Date.now()}`;
-      const userId = user?.id || 'guest';
       const paymentMethod = payment.useSaved === 'true' ? 'recurrent' : 'full';
+      let checkoutId = placedOrder?.checkoutId;
 
-      await PaymentService.createOrder(checkoutId, cartId, userId, paymentMethod, 1);
-      const intentRes = await PaymentService.processPayment(checkoutId, total, userId);
+      if (!checkoutId) {
+        if (!cartId) throw new Error('Your bag has not loaded yet. Please try again.');
+        if (cartItems.some((item) => item.available === false)) {
+          throw new Error('Some items are no longer available. Remove them from your bag first.');
+        }
+        checkoutId = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        await PaymentService.createOrder(checkoutId, cartId, paymentMethod, 1);
+        orderPlaced = true;
+        setPlacedOrder({ checkoutId, items: cartItems, total: getCartTotal() });
+        // That cart is closed now; load the new, empty one.
+        fetchCart();
+      }
+
+      const intentRes = await PaymentService.processPayment(checkoutId);
       
       if (payment.useSaved === 'false' && intentRes.client_secret) {
         setAwxDetails({
@@ -220,10 +236,17 @@ export const Checkout = () => {
         // Successfully processed recurrently or via anomaly fallback
         setIsSubmitting(false);
         setIsSuccess(true);
-        clearCart();
+        fetchCart();
       }
     } catch (err) {
       console.error('Payment processing failed', err);
+      setSubmitError(
+        orderPlaced
+          ? `Your order is saved, but the payment did not go through: ${getErrorMessage(err, 'please try again')}`
+          : getErrorMessage(err, 'Could not place your order'),
+      );
+      // The bag may have changed (for example in another tab): show it as it is now.
+      if (!orderPlaced) fetchCart();
       setIsSubmitting(false);
     }
   };
@@ -370,11 +393,9 @@ export const Checkout = () => {
                            setIsSubmitting(true);
                            try {
                              // Assuming airwallex for now, could be dynamic based on settings
-                             const res = await PaymentService.addPaymentCard(user.id, "airwallex", window.location.origin + "/checkout");
+                             const res = await PaymentService.addPaymentCard("airwallex", window.location.origin + "/checkout");
                              if (res.client_secret && res.payment_id) {
-                               // @ts-ignore
                                if (window.Airwallex) {
-                                 // @ts-ignore
                                  window.Airwallex.redirectToCheckout({
                                    env: import.meta.env.VITE_AIRWALLEX_ENV || 'demo',
                                    intent_id: res.payment_id,
@@ -486,6 +507,11 @@ export const Checkout = () => {
               {renderStepContent(activeStep)}
             </Box>
 
+            {submitError && (
+              <Alert severity="error" sx={{ mt: 3 }} onClose={() => setSubmitError(null)}>
+                {submitError}
+              </Alert>
+            )}
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 4, gap: 2 }}>
               <Button
                 type="submit"

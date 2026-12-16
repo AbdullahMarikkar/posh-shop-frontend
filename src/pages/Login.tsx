@@ -20,6 +20,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AuthService } from "../api/auth.service";
 import { useAuthStore } from "../store/useAuthStore";
 import { UserService } from "../api/user.service";
+import { getErrorMessage } from "../api/client";
 
 export const Login = () => {
   const navigate = useNavigate();
@@ -53,22 +54,19 @@ export const Login = () => {
     setIsLoading(true);
     setError("");
     try {
-      const tokens = await AuthService.login({
+      // The server sets the session cookies; no token comes back to us.
+      await AuthService.login({
         email: formData.email,
         username: formData.username,
         password: formData.password,
       });
 
-      // Fetch user profile and store in auth state
-      const user = await UserService.getUserByEmail(formData.email);
-      login(user, tokens.access_token, tokens.refresh_token);
+      // Load the logged-in user from the new session
+      const user = await UserService.getCurrentUser();
+      login(user);
       navigate("/", { replace: true });
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Login failed. Please check your credentials.";
-      setError(message);
+      setError(getErrorMessage(err, "Login failed. Please check your credentials."));
     } finally {
       setIsLoading(false);
     }

@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useCartStore } from '../store/useCartStore';
 import { useAuthStore } from '../store/useAuthStore';
+import { AuthService } from '../api/auth.service';
 
 export const Navbar = () => {
   const navigate = useNavigate();
@@ -22,8 +23,14 @@ export const Navbar = () => {
   const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
   const handleMenuClose = () => setAnchorEl(null);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     handleMenuClose();
+    try {
+      // The server clears the HttpOnly session cookies; scripts cannot.
+      await AuthService.logout();
+    } catch {
+      // Log out locally even if the server could not be reached.
+    }
     logout();
     navigate('/login', { replace: true });
   };

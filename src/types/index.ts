@@ -41,6 +41,16 @@ export interface PaymentInstrument {
 export interface CartItem {
   product: Product;
   quantity: number;
+  // False when the product was removed or is no longer sold. Such items are
+  // not charged and must be removed before checkout.
+  available?: boolean;
+}
+
+export interface Cart {
+  id: string;
+  items: CartItem[];
+  itemCount: number;
+  total: number;
 }
 
 export interface PaymentIntent {

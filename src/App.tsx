@@ -11,33 +11,24 @@ import { Checkout } from './pages/Checkout';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
 import { useAuthStore } from './store/useAuthStore';
-import { AuthService } from './api/auth.service';
+import { UserService } from './api/user.service';
 
 function App() {
-  const { accessToken, refreshToken, setTokens, logout, setSessionChecked, isAuthenticated } =
-    useAuthStore();
+  const { login, logout, isAuthenticated } = useAuthStore();
 
   /**
-   * On app mount: if we have stored tokens, attempt a session refresh to
-   * verify they are still valid and get fresh tokens from the backend.
-   * This prevents stale sessions from causing silent 401s mid-session.
+   * On app mount: ask the server who is logged in. The session cookie is
+   * sent automatically; if the access token has expired, the API client
+   * renews it once and retries. No session means logged out, and
+   * ProtectedRoute then sends the user to /login.
    */
   useEffect(() => {
     const verifySession = async () => {
-      if (!accessToken || !refreshToken) {
-        // No tokens stored — mark session check complete, user is logged out
-        setSessionChecked(true);
-        return;
-      }
-
       try {
-        const data = await AuthService.refreshSession(accessToken, refreshToken);
-        setTokens(data.access_token, data.refresh_token);
+        const user = await UserService.getCurrentUser({ skipAuthRedirect: true });
+        login(user);
       } catch {
-        // Refresh failed — tokens are expired or invalid, force logout
         logout();
-      } finally {
-        setSessionChecked(true);
       }
     };
 

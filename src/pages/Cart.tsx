@@ -1,4 +1,4 @@
-import { Typography, Box, Card, CardContent, Button, IconButton, Divider, Snackbar } from '@mui/material';
+import { Typography, Box, Card, CardContent, Button, IconButton, Divider, Snackbar, Alert } from '@mui/material';
 import Grid from '@mui/material/Grid';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
@@ -11,14 +11,14 @@ import { useCartStore } from '../store/useCartStore';
 
 export const Cart = () => {
   const navigate = useNavigate();
-  const { items, updateQuantity, removeItem, getCartTotal } = useCartStore();
+  const { items, updateQuantity, removeItem, getCartTotal, isLoading } = useCartStore();
   const [snackOpen, setSnackOpen] = useState(false);
 
   const total = getCartTotal();
+  const hasUnavailable = items.some((item) => item.available === false);
 
-  const handleRemove = (id: string) => {
-    removeItem(id);
-    setSnackOpen(true);
+  const handleRemove = async (id: string) => {
+    if (await removeItem(id)) setSnackOpen(true);
   };
 
   if (items.length === 0) {
@@ -76,12 +76,18 @@ export const Cart = () => {
                         {item.product.name}
                       </Typography>
                       <Typography variant="h6" fontWeight="800">
-                        ${(item.product.price * item.quantity).toFixed(2)}
+                        {item.available === false ? '—' : `$${(item.product.price * item.quantity).toFixed(2)}`}
                       </Typography>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
-                      ${item.product.price.toFixed(2)} each • SKU: {item.product.sku}
-                    </Typography>
+                    {item.available === false ? (
+                      <Typography variant="body2" color="error.main" fontWeight={600}>
+                        No longer available. Remove it to check out.
+                      </Typography>
+                    ) : (
+                      <Typography variant="body2" color="text.secondary">
+                        ${item.product.price.toFixed(2)} each • SKU: {item.product.sku}
+                      </Typography>
+                    )}
                   </Box>
 
                   <Box display="flex" justifyContent="space-between" alignItems="center" mt={3}>
@@ -97,6 +103,7 @@ export const Cart = () => {
                       <IconButton
                         size="small"
                         sx={{ borderRadius: 0, px: 1.5 }}
+                        disabled={isLoading || item.quantity <= 1 || item.available === false}
                         onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
                       >
                         <RemoveIcon fontSize="small" />
@@ -107,12 +114,14 @@ export const Cart = () => {
                       <IconButton
                         size="small"
                         sx={{ borderRadius: 0, px: 1.5 }}
+                        disabled={isLoading || item.available === false}
                         onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
                       >
                         <AddIcon fontSize="small" />
                       </IconButton>
                     </Box>
                     <IconButton
+                      disabled={isLoading}
                       sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                       onClick={() => handleRemove(item.product.id)}
                     >
@@ -157,11 +166,17 @@ export const Cart = () => {
                 ${total.toFixed(2)}
               </Typography>
             </Box>
+            {hasUnavailable && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                Some items are no longer available. Remove them to check out.
+              </Alert>
+            )}
             <Button
               variant="contained"
               color="secondary"
               size="large"
               fullWidth
+              disabled={hasUnavailable}
               sx={{ py: 2, fontSize: '1.05rem' }}
               onClick={() => navigate('/checkout')}
             >

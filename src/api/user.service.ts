@@ -12,22 +12,23 @@ export const UserService = {
   },
 
   /**
-   * Alias to get the currently authenticated user by their stored email.
-   * The caller should pass the email from the auth store.
+   * GET /user/me
+   * The logged-in user, identified by the session cookie. With
+   * skipAuthRedirect, an ended session rejects instead of going to /login.
    */
-  getCurrentUser: async (): Promise<User> => {
-    // Will be called after login; no email needed here since
-    // auth.service.ts fetches user details via email post-login.
-    throw new Error("Use AuthService.getUserByEmail(email) after login.");
+  getCurrentUser: async (options?: { skipAuthRedirect?: boolean }): Promise<User> => {
+    const response = await apiClient.get("/user/me", options);
+    return response.data;
   },
 
-  getShippingDetails: async (userId: string): Promise<ShippingDetail[]> => {
-    const response = await apiClient.get("/user/shipping-details", { params: { user_id: userId } });
+  // The server takes the user from the session, so no user id is sent.
+  getShippingDetails: async (): Promise<ShippingDetail[]> => {
+    const response = await apiClient.get("/user/shipping-details");
     return response.data || [];
   },
 
-  addShippingDetail: async (userId: string, detail: ShippingDetail): Promise<any> => {
-    const response = await apiClient.post("/user/shipping-details", detail, { params: { user_id: userId } });
+  addShippingDetail: async (detail: ShippingDetail): Promise<unknown> => {
+    const response = await apiClient.post("/user/shipping-details", detail);
     return response.data;
   },
 };

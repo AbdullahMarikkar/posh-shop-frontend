@@ -157,7 +157,7 @@ export const ProductDetails = () => {
               size="large"
               fullWidth
               sx={{ py: 2, fontWeight: 700, borderRadius: 2 }}
-              onClick={() => { addItem(product); navigate('/cart'); }}
+              onClick={async () => { if (await addItem(product)) navigate('/cart'); }}
             >
               Acquire Immediately
             </Button>
